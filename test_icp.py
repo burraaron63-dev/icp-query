@@ -60,3 +60,42 @@ def test_map_row_missing_keys():
         "unitName": "", "serviceLicence": "", "domain": "",
         "natureName": "", "updateRecordTime": "",
     }
+
+
+import httpx
+import pytest
+
+
+def _mock_transport(query_payload):
+    small_b64, big_b64 = _make_pair(gap_x=200)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.endswith("/auth"):
+            return httpx.Response(200, json={"params": {"bussiness": "TOKEN", "expire": 0}})
+        if url.endswith("/image/getCheckImagePoint"):
+            return httpx.Response(200, json={"params": {
+                "uuid": "U1", "bigImage": big_b64, "smallImage": small_b64}})
+        if url.endswith("/image/checkImage"):
+            return httpx.Response(200, json={"success": True, "params": "SIGN"})
+        if url.endswith("/icpAbbreviateInfo/queryByCondition"):
+            return httpx.Response(200, json=query_payload)
+        return httpx.Response(404)
+
+    return httpx.MockTransport(handler)
+
+
+def test_query_web_happy_path():
+    payload = {"success": True, "params": {"list": [
+        {"unitName": "示例公司", "serviceLicence": "京ICP备1号",
+         "domain": "example.com", "natureName": "企业", "updateRecordTime": "2024-01-01"}]}}
+    rows = icp.query_web("example.com", transport=_mock_transport(payload))
+    assert rows == [{
+        "unitName": "示例公司", "serviceLicence": "京ICP备1号",
+        "domain": "example.com", "natureName": "企业", "updateRecordTime": "2024-01-01"}]
+
+
+def test_query_web_server_error_becomes_icperror():
+    payload = {"code": 500}
+    with pytest.raises(icp.ICPError):
+        icp.query_web("example.com", transport=_mock_transport(payload))

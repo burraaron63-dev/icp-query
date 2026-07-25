@@ -1,5 +1,11 @@
 import base64
+import hashlib
 import io
+import os
+import random
+import time
+
+import httpx
 import numpy as np
 from PIL import Image
 
@@ -66,3 +72,89 @@ def match_slider_offset(small_b64: str, big_b64: str) -> tuple[bool, int]:
     if best_area == 0:
         return False, 0
     return True, best_x * 2
+
+
+BASE = os.environ.get("ICP_BASE", "https://hlwicpfwc.miit.gov.cn/icpproject_query/api")
+TIMEOUT = float(os.environ.get("ICP_TIMEOUT", "30"))
+RETRIES = int(os.environ.get("ICP_CAPTCHA_RETRIES", "5"))
+
+_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/101.0.4951.41 Safari/537.36 Edg/101.0.1210.32",
+    "Origin": "https://beian.miit.gov.cn",
+    "Referer": "https://beian.miit.gov.cn/",
+    "Accept": "application/json, text/plain, */*",
+}
+
+
+class ICPError(Exception):
+    pass
+
+
+class _Retry(Exception):
+    pass
+
+
+def _client(transport=None) -> httpx.Client:
+    return httpx.Client(verify=False, timeout=TIMEOUT, headers=dict(_HEADERS), transport=transport)
+
+
+def _client_uid() -> str:
+    hexs = "0123456789abcdef"
+    u = [random.choice(hexs) for _ in range(36)]
+    u[14] = "4"
+    u[19] = hexs[(3 & int(u[19], 16)) | 8]
+    u[8] = u[13] = u[18] = u[23] = "-"
+    return "point-" + "".join(u)
+
+
+def get_token(client: httpx.Client) -> str:
+    ts = int(time.time() * 1000)
+    auth_key = hashlib.md5(f"testtest{ts}".encode()).hexdigest()
+    r = client.post(f"{BASE}/auth", data={"authKey": auth_key, "timeStamp": ts})
+    try:
+        return r.json()["params"]["bussiness"]
+    except Exception:
+        raise ICPError("获取令牌失败，请稍后再试")
+
+
+def solve_captcha(client: httpx.Client, token: str) -> tuple[str, str]:
+    h = {"token": token, "Content-Type": "application/json"}
+    r = client.post(f"{BASE}/image/getCheckImagePoint", json={"clientUid": _client_uid()}, headers=h)
+    p = r.json().get("params") or {}
+    uuid_, big, small = p.get("uuid"), p.get("bigImage"), p.get("smallImage")
+    if not (uuid_ and big and small):
+        raise _Retry()
+    ok, offset = match_slider_offset(small, big)
+    if not ok:
+        raise _Retry()
+    r = client.post(f"{BASE}/image/checkImage", json={"key": uuid_, "value": str(offset)}, headers=h)
+    d = r.json()
+    if not d.get("success"):
+        raise _Retry()
+    return uuid_, d["params"]
+
+
+def query_web(search: str, page_num: int = 1, page_size: int = 40, transport=None) -> list[dict]:
+    with _client(transport=transport) as client:
+        token = get_token(client)
+        last = None
+        for _ in range(RETRIES):
+            try:
+                uuid_, sign = solve_captcha(client, token)
+            except _Retry:
+                continue
+            h = {"token": token, "uuid": uuid_, "sign": sign, "Content-Type": "application/json"}
+            body = {"pageNum": page_num, "pageSize": page_size, "unitName": search, "serviceType": 1}
+            r = client.post(f"{BASE}/icpAbbreviateInfo/queryByCondition", json=body, headers=h)
+            if "当前访问疑似黑客攻击" in r.text:
+                raise ICPError("访问被拦截，请稍后再试")
+            data = r.json()
+            if data.get("code") == 500:
+                raise ICPError("工信部服务器异常")
+            if not data.get("success", True):
+                last = data.get("msg") or "查询失败"
+                continue
+            items = (data.get("params") or {}).get("list") or []
+            return [map_row(i) for i in items]
+        raise ICPError(last or "验证码识别失败，请重试")
