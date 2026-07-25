@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ICP 备案查询</title>
+<style>
+  :root { --fg:#1f2937; --muted:#6b7280; --line:#e5e7eb; --brand:#2563eb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+         color: var(--fg); background:#f8fafc; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 48px 16px; }
+  h1 { text-align:center; font-size: 28px; margin: 0 0 24px; }
+  .search { display:flex; gap:8px; margin: 0 auto 24px; max-width: 640px; }
+  .search input { flex:1; padding:12px 14px; border:1px solid var(--line); border-radius:8px; font-size:15px; }
+  .search button { padding:12px 22px; border:0; border-radius:8px; background:var(--brand); color:#fff; font-size:15px; cursor:pointer; }
+  .search button:disabled { opacity:.6; cursor:default; }
+  .msg { text-align:center; color:var(--muted); padding:24px 0; }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  th, td { padding:10px 12px; border-bottom:1px solid var(--line); font-size:14px; text-align:left; }
+  th { background:#f1f5f9; color:var(--muted); font-weight:600; }
+  tr:last-child td { border-bottom:0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ICP 备案查询</h1>
+  <form class="search" id="form">
+    <input id="q" placeholder="输入域名或单位名称，如 example.com" autocomplete="off">
+    <button id="btn" type="submit">查询</button>
+  </form>
+  <div id="out"></div>
+</div>
+<script>
+const form = document.getElementById('form');
+const q = document.getElementById('q');
+const btn = document.getElementById('btn');
+const out = document.getElementById('out');
+const COLS = [["unitName","单位名称"],["serviceLicence","备案许可号"],["domain","域名"],["natureName","单位性质"],["updateRecordTime","审核日期"]];
+
+function render(rows) {
+  if (!rows.length) { out.innerHTML = '<div class="msg">未查询到备案信息</div>'; return; }
+  const head = COLS.map(c => `<th>${c[1]}</th>`).join('');
+  const body = rows.map(r => '<tr>' + COLS.map(c => `<td>${(r[c[0]]||'').replace(/</g,'&lt;')}</td>`).join('') + '</tr>').join('');
+  out.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const search = q.value.trim();
+  if (!search) return;
+  btn.disabled = true;
+  out.innerHTML = '<div class="msg">查询中…</div>';
+  try {
+    const res = await fetch('/api/query', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ search })
+    });
+    const data = await res.json();
+    if (data.error) { out.innerHTML = `<div class="msg">${data.error}</div>`; }
+    else { render(data.rows || []); }
+  } catch (_) {
+    out.innerHTML = '<div class="msg">请求失败，请稍后再试</div>';
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
