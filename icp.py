@@ -4,6 +4,7 @@ import io
 import os
 import random
 import time
+import uuid
 
 import httpx
 import numpy as np
@@ -96,7 +97,9 @@ class _Retry(Exception):
 
 
 def _client(transport=None) -> httpx.Client:
-    return httpx.Client(verify=False, timeout=TIMEOUT, headers=dict(_HEADERS), transport=transport)
+    headers = dict(_HEADERS)
+    headers["Cookie"] = f"__jsluid_s={uuid.uuid4().hex}"
+    return httpx.Client(verify=False, timeout=TIMEOUT, headers=headers, transport=transport)
 
 
 def _client_uid() -> str:
