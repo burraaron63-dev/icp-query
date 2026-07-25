@@ -57,7 +57,7 @@ form.addEventListener('submit', async (e) => {
       body: JSON.stringify({ search })
     });
     const data = await res.json();
-    if (data.error) { out.innerHTML = `<div class="msg">${data.error}</div>`; }
+    if (data.error) { out.innerHTML = ''; const d = document.createElement('div'); d.className = 'msg'; d.textContent = data.error; out.appendChild(d); }
     else { render(data.rows || []); }
   } catch (_) {
     out.innerHTML = '<div class="msg">请求失败，请稍后再试</div>';
