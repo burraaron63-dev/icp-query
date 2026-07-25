@@ -4,6 +4,13 @@ import numpy as np
 from PIL import Image
 
 
+_ROW_KEYS = ("unitName", "serviceLicence", "domain", "natureName", "updateRecordTime")
+
+
+def map_row(item: dict) -> dict:
+    return {k: item.get(k, "") or "" for k in _ROW_KEYS}
+
+
 def match_slider_offset(small_b64: str, big_b64: str) -> tuple[bool, int]:
     """Locate the square gap in the big image; return (found, x_offset)."""
     small_bytes = base64.b64decode(small_b64)

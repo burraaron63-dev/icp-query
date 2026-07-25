@@ -35,3 +35,28 @@ def test_match_slider_offset_no_gap():
         base64.b64encode(buf.getvalue()).decode(),
     )
     assert ok is False
+
+
+def test_map_row():
+    item = {
+        "unitName": "示例科技有限公司",
+        "serviceLicence": "京ICP备00000001号",
+        "domain": "example.com",
+        "natureName": "企业",
+        "updateRecordTime": "2024-01-01",
+        "leaderName": "忽略我",
+    }
+    assert icp.map_row(item) == {
+        "unitName": "示例科技有限公司",
+        "serviceLicence": "京ICP备00000001号",
+        "domain": "example.com",
+        "natureName": "企业",
+        "updateRecordTime": "2024-01-01",
+    }
+
+
+def test_map_row_missing_keys():
+    assert icp.map_row({}) == {
+        "unitName": "", "serviceLicence": "", "domain": "",
+        "natureName": "", "updateRecordTime": "",
+    }
