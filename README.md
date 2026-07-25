@@ -5,6 +5,12 @@
 
 **Demo（UI 参考）：** <https://www.beianyuantou.com/icp-query> — 本项目界面与交互参考该站点。
 
+## 界面预览
+
+下图为界面参考的 beianyuantou 站点（本项目 UI 以此为蓝本；本项目页面更精简，且验证码在服务端自动完成，前端无验证码输入框）：
+
+![界面参考](docs/web.png)
+
 ## 功能
 
 - 按域名 / 单位名称查询**网站备案**（`serviceType=1`）
