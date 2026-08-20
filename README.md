@@ -1,23 +1,25 @@
 # ICP Query · ICP 备案查询
 
-一个自包含的 ICP 备案查询网页小工具：输入域名或单位名称，直接查询工信部官方接口并返回网站备案信息。
-不依赖任何第三方查询服务，滑块验证码在本地用纯 NumPy + Pillow 解决，无需 ML 模型。
+一个自包含的 ICP 备案查询网页小工具：输入域名或单位名称，直接查询工信部官方接口并返回备案信息。
+支持网站、APP、小程序、快应用四类查询，以及批量查询。工信部滑块验证码在本地用纯 NumPy + Pillow 解决，无需 ML 模型。
 
 **Demo（UI 参考）：** <https://www.beianyuantou.com/icp-query> — 本项目界面与交互参考该站点。
 
 ## 界面预览
 
-下图为界面参考的 beianyuantou 站点（本项目 UI 以此为蓝本；本项目页面更精简，且验证码在服务端自动完成，前端无验证码输入框）：
+下图为界面参考的 beianyuantou 站点（本项目 UI 以此为蓝本，页面更精简）。注意：工信部滑块验证码在服务端自动完成；前端表单另带一个本站图形验证码用于防刷，与工信部验证码无关：
 
 ![界面参考](docs/web.png)
 
 ## 功能
 
-- 按域名 / 单位名称查询**网站备案**（`serviceType=1`）
+- 按域名 / 单位名称查询**网站、APP、小程序、快应用**四类备案（`serviceType` = 1 / 6 / 7 / 8）
+- **批量查询**：一次提交多个域名 / 单位名称（换行、逗号或空格分隔），逐条返回结果
 - 直连工信部官方接口 `hlwicpfwc.miit.gov.cn`，返回真实数据
-- 本地破解滑块验证码（纯图像算法，无 ONNX / OpenCV / 打码平台依赖）
+- 本地破解工信部滑块验证码（纯图像算法，无 ONNX / OpenCV / 打码平台依赖）
+- 前端表单自带**图形验证码**防刷（无状态 HMAC token，服务端校验，无需 session 存储）
 - 验证码失败自动重试；自动携带 `__jsluid_s` Cookie 规避 WAF
-- 一个页面 + 一个 API，零构建、零前端框架
+- 一个页面 + 若干 API，零构建、零前端框架
 
 ## 安装
 
@@ -37,15 +39,31 @@ uvicorn server:app --port 8000
 
 ## API
 
-`POST /api/query`，请求体 `{"search": "域名或单位名称"}`：
+所有查询接口都需要图形验证码。先取验证码，再带 `captcha_token` + `captcha_answer` 提交查询。
+
+#### `GET /api/captcha` 取图形验证码
+
+返回 `{"token": "...", "image": "data:image/png;base64,..."}`。`token` 随查询回传，`image` 直接用于 `<img src>`。
+
+#### `POST /api/query` 单条查询
+
+请求体：
+
+| 字段 | 必填 | 默认 | 说明 |
+|------|------|------|------|
+| `search` | 是 | — | 域名或单位名称 |
+| `service_type` | 否 | `1` | 查询类型：`1` 网站 / `6` APP / `7` 小程序 / `8` 快应用 |
+| `captcha_token` | 是 | — | `GET /api/captcha` 返回的 token |
+| `captcha_answer` | 是 | — | 用户填写的验证码（大小写不敏感） |
 
 ```bash
+CAP=$(curl -s http://127.0.0.1:8000/api/captcha)   # 取 token 与图片，人工识别图片后填 answer
 curl -s -X POST http://127.0.0.1:8000/api/query \
   -H "Content-Type: application/json" \
-  -d '{"search": "baidu.com"}'
+  -d '{"search": "baidu.com", "service_type": 1, "captcha_token": "...", "captcha_answer": "AB3D"}'
 ```
 
-成功返回 `{"rows": [...]}`，失败返回 `{"error": "友好提示"}`。
+成功返回 `{"rows": [...]}`，失败返回 `{"error": "友好提示"}`（含验证码错误）。
 
 ```json
 {
@@ -54,6 +72,7 @@ curl -s -X POST http://127.0.0.1:8000/api/query \
       "unitName": "北京百度网讯科技有限公司",
       "serviceLicence": "京ICP证030173号-1",
       "domain": "baidu.com",
+      "serviceName": "",
       "natureName": "企业",
       "updateRecordTime": "2019-05-16 16:06:21"
     }
@@ -61,13 +80,26 @@ curl -s -X POST http://127.0.0.1:8000/api/query \
 }
 ```
 
+#### `POST /api/batch` 批量查询
+
+请求体把 `search` 换成 `searches`（字符串数组），其余字段同上；一次验证码覆盖整批：
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/batch \
+  -H "Content-Type: application/json" \
+  -d '{"searches": ["baidu.com", "qq.com"], "service_type": 1, "captcha_token": "...", "captcha_answer": "AB3D"}'
+```
+
+返回 `{"results": [{"search": "baidu.com", "rows": [...]}, {"search": "qq.com", "error": "..."}]}`，逐条给出结果或错误。
+
 ### 返回字段
 
 | 字段 | 含义 |
 |------|------|
 | `unitName` | 单位名称 |
 | `serviceLicence` | 备案许可号 |
-| `domain` | 域名 |
+| `domain` | 域名（网站类） |
+| `serviceName` | 服务名称（APP / 小程序 / 快应用类） |
 | `natureName` | 单位性质（企业 / 个人 等） |
 | `updateRecordTime` | 审核通过时间 |
 
@@ -78,6 +110,8 @@ curl -s -X POST http://127.0.0.1:8000/api/query \
 | `ICP_BASE` | `https://hlwicpfwc.miit.gov.cn/icpproject_query/api` | 工信部备案查询 API 基础 URL |
 | `ICP_TIMEOUT` | `30` | 单次请求超时时间（秒） |
 | `ICP_CAPTCHA_RETRIES` | `5` | 滑块验证失败重试次数 |
+| `CAPTCHA_SECRET` | 每次启动随机 | 图形验证码 HMAC 密钥；设固定值可让 token 跨重启有效 |
+| `CAPTCHA_TTL` | `300` | 图形验证码有效期（秒） |
 
 ## 工作原理
 
@@ -96,7 +130,8 @@ curl -s -X POST http://127.0.0.1:8000/api/query \
 | 文件 | 职责 |
 |------|------|
 | `icp.py` | 工信部接口客户端：鉴权、滑块识别、查询、字段映射 |
-| `server.py` | FastAPI：`GET /` 提供页面，`POST /api/query` 查询端点 |
+| `captcha.py` | 前端图形验证码：无状态 HMAC 签发 / 校验，Pillow 生成图片 |
+| `server.py` | FastAPI：`GET /` 页面、`GET /api/captcha`、`POST /api/query`、`POST /api/batch` |
 | `index.html` | 纯 HTML/CSS/JS 单页，无框架无构建 |
 | `test_icp.py` / `test_server.py` | 单元测试（滑块算法、字段映射、完整流程、API 错误处理） |
 
@@ -110,9 +145,9 @@ pytest
 
 ## 范围与合规
 
-- **仅支持网站/域名类查询**（`serviceType=1`）；不含 APP、小程序、快应用、批量查询、代理池
+- 支持网站 / APP / 小程序 / 快应用四类查询及批量查询；不含代理池、分布式抓取
 - 仅访问**公开**的工信部备案查询接口（与上述 Demo 站点同一入口）
-- **请以人工节奏单条查询，勿滥用**；请遵守工信部服务条款与当地法律法规
+- 批量查询逐条串行、速度较慢，**请以人工节奏使用、勿滥用**；请遵守工信部服务条款与当地法律法规
 
 ## 致谢
 

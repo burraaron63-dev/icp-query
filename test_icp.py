@@ -50,6 +50,7 @@ def test_map_row():
         "unitName": "示例科技有限公司",
         "serviceLicence": "京ICP备00000001号",
         "domain": "example.com",
+        "serviceName": "",
         "natureName": "企业",
         "updateRecordTime": "2024-01-01",
     }
@@ -57,7 +58,7 @@ def test_map_row():
 
 def test_map_row_missing_keys():
     assert icp.map_row({}) == {
-        "unitName": "", "serviceLicence": "", "domain": "",
+        "unitName": "", "serviceLicence": "", "domain": "", "serviceName": "",
         "natureName": "", "updateRecordTime": "",
     }
 
@@ -92,7 +93,7 @@ def test_query_web_happy_path():
     rows = icp.query_web("example.com", transport=_mock_transport(payload))
     assert rows == [{
         "unitName": "示例公司", "serviceLicence": "京ICP备1号",
-        "domain": "example.com", "natureName": "企业", "updateRecordTime": "2024-01-01"}]
+        "domain": "example.com", "serviceName": "", "natureName": "企业", "updateRecordTime": "2024-01-01"}]
 
 
 def test_query_web_server_error_becomes_icperror():

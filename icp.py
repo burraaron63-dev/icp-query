@@ -11,7 +11,11 @@ import numpy as np
 from PIL import Image
 
 
-_ROW_KEYS = ("unitName", "serviceLicence", "domain", "natureName", "updateRecordTime")
+# APP/小程序/快应用 use serviceName instead of domain; keep both so any type renders.
+_ROW_KEYS = ("unitName", "serviceLicence", "domain", "serviceName", "natureName", "updateRecordTime")
+
+# serviceType values accepted by the MIIT query API.
+SERVICE_TYPES = {1: "网站", 6: "APP", 7: "小程序", 8: "快应用"}
 
 
 def map_row(item: dict) -> dict:
@@ -138,7 +142,9 @@ def solve_captcha(client: httpx.Client, token: str) -> tuple[str, str]:
     return uuid_, d["params"]
 
 
-def query_web(search: str, page_num: int = 1, page_size: int = 40, transport=None) -> list[dict]:
+def query_web(search: str, service_type: int = 1, page_num: int = 1, page_size: int = 40, transport=None) -> list[dict]:
+    if service_type not in SERVICE_TYPES:
+        raise ICPError("不支持的查询类型")
     with _client(transport=transport) as client:
         token = get_token(client)
         last = None
@@ -148,7 +154,7 @@ def query_web(search: str, page_num: int = 1, page_size: int = 40, transport=Non
             except _Retry:
                 continue
             h = {"token": token, "uuid": uuid_, "sign": sign, "Content-Type": "application/json"}
-            body = {"pageNum": page_num, "pageSize": page_size, "unitName": search, "serviceType": 1}
+            body = {"pageNum": page_num, "pageSize": page_size, "unitName": search, "serviceType": service_type}
             r = client.post(f"{BASE}/icpAbbreviateInfo/queryByCondition", json=body, headers=h)
             if "当前访问疑似黑客攻击" in r.text:
                 raise ICPError("访问被拦截，请稍后再试")
