@@ -39,6 +39,21 @@ uvicorn server:app --port 8000
 
 然后在浏览器打开 <http://127.0.0.1:8000>，输入域名（如 `qq.com`）查询。
 
+## Docker 部署
+
+```bash
+# 方式一：docker compose（推荐，环境变量在 docker-compose.yml 里放开注释即可）
+docker compose up -d
+
+# 方式二：手动构建运行
+docker build -t icp-query .
+docker run -d -p 8000:8000 --name icp-query \
+  -e RATE_LIMIT=10 -e ICP_MIN_INTERVAL=1 \
+  icp-query
+```
+
+镜像基于 `python:3.11-slim`，内置 `HEALTHCHECK`（探测 `GET /`）。容器内 uvicorn 以 `--host 0.0.0.0` 监听 8000。所有[环境变量](#环境变量)均可通过 `-e` 或 compose 的 `environment` 注入。
+
 ## API
 
 所有查询接口都需要图形验证码。先取验证码，再带 `captcha_token` + `captcha_answer` 提交查询。

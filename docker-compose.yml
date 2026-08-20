@@ -1,0 +1,18 @@
+services:
+  icp-query:
+    build: .
+    image: icp-query
+    container_name: icp-query
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    environment:
+      # 入站限流（按客户端 IP）
+      # - RATE_LIMIT=10
+      # - RATE_WINDOW=60
+      # 图形验证码（设固定密钥可让 token 跨重启有效）
+      # - CAPTCHA_SECRET=change-me
+      # - CAPTCHA_TTL=300
+      # 出站代理池与限速（对工信部）
+      # - ICP_PROXIES=http://1.2.3.4:8080,http://u:p@5.6.7.8:3128
+      # - ICP_MIN_INTERVAL=1

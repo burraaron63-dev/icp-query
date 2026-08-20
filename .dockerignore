@@ -1,0 +1,16 @@
+.git/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.omc/
+.tokensave/
+.superpowers/
+.claude/
+docs/
+test_*.py
+Dockerfile
+docker-compose.yml
+README.md
