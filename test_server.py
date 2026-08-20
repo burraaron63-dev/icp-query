@@ -1,12 +1,23 @@
 import time
 
+import pytest
 from fastapi.testclient import TestClient
 import captcha
 import icp
+import ratelimit
 import server
 
 
 client = TestClient(server.app)
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate(monkeypatch):
+    """Isolate each test from the shared limiter; generous cap unless a test lowers it."""
+    ratelimit._hits.clear()
+    monkeypatch.setattr(ratelimit, "LIMIT", 1000)
+    yield
+    ratelimit._hits.clear()
 
 
 def _good_captcha(answer="abcd"):
@@ -73,3 +84,14 @@ def test_batch_query(monkeypatch):
 def test_batch_bad_captcha():
     r = client.post("/api/batch", json={"searches": ["a.com"], "captcha_token": "bad", "captcha_answer": "zz"})
     assert r.json() == {"error": "验证码错误，请重试"}
+
+
+def test_rate_limit_429(monkeypatch):
+    monkeypatch.setattr(icp, "query_web", lambda s, st=1: [])
+    monkeypatch.setattr(ratelimit, "LIMIT", 2)
+    body = {"search": "x", **_good_captcha()}
+    assert client.post("/api/query", json=body).status_code == 200
+    assert client.post("/api/query", json=body).status_code == 200
+    r = client.post("/api/query", json=body)
+    assert r.status_code == 429
+    assert r.json() == {"error": "请求过于频繁，请稍后再试"}

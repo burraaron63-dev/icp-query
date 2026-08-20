@@ -18,6 +18,8 @@
 - 直连工信部官方接口 `hlwicpfwc.miit.gov.cn`，返回真实数据
 - 本地破解工信部滑块验证码（纯图像算法，无 ONNX / OpenCV / 打码平台依赖）
 - 前端表单自带**图形验证码**防刷（无状态 HMAC token，服务端校验，无需 session 存储）
+- **入站限流**：按客户端 IP 滑动窗口限制 `/api/query`、`/api/batch` 请求频率，超限返回 429
+- **出站代理池**：对工信部的请求可轮换代理 IP，并按代理限速，降低触发 WAF 封禁概率
 - 验证码失败自动重试；自动携带 `__jsluid_s` Cookie 规避 WAF
 - 一个页面 + 若干 API，零构建、零前端框架
 
@@ -112,6 +114,10 @@ curl -s -X POST http://127.0.0.1:8000/api/batch \
 | `ICP_CAPTCHA_RETRIES` | `5` | 滑块验证失败重试次数 |
 | `CAPTCHA_SECRET` | 每次启动随机 | 图形验证码 HMAC 密钥；设固定值可让 token 跨重启有效 |
 | `CAPTCHA_TTL` | `300` | 图形验证码有效期（秒） |
+| `RATE_LIMIT` | `10` | 每个 IP 在 `RATE_WINDOW` 内的最大查询次数；`≤0` 关闭限流 |
+| `RATE_WINDOW` | `60` | 入站限流滑动窗口（秒） |
+| `ICP_PROXIES` | 空 | 出站代理池，逗号分隔，如 `http://1.2.3.4:8080,http://u:p@5.6.7.8:3128`；每次查询随机选一个 |
+| `ICP_MIN_INTERVAL` | `0` | 同一代理两次工信部请求的最小间隔（秒），`0` 关闭；配合代理池限速防封 |
 
 ## 工作原理
 
@@ -131,6 +137,7 @@ curl -s -X POST http://127.0.0.1:8000/api/batch \
 |------|------|
 | `icp.py` | 工信部接口客户端：鉴权、滑块识别、查询、字段映射 |
 | `captcha.py` | 前端图形验证码：无状态 HMAC 签发 / 校验，Pillow 生成图片 |
+| `ratelimit.py` | 入站限流：按 IP 的滑动窗口频率限制 |
 | `server.py` | FastAPI：`GET /` 页面、`GET /api/captcha`、`POST /api/query`、`POST /api/batch` |
 | `index.html` | 纯 HTML/CSS/JS 单页，无框架无构建 |
 | `test_icp.py` / `test_server.py` | 单元测试（滑块算法、字段映射、完整流程、API 错误处理） |
@@ -145,7 +152,7 @@ pytest
 
 ## 范围与合规
 
-- 支持网站 / APP / 小程序 / 快应用四类查询及批量查询；不含代理池、分布式抓取
+- 支持网站 / APP / 小程序 / 快应用四类查询及批量查询；内置出站代理池与入站限流，不含分布式抓取
 - 仅访问**公开**的工信部备案查询接口（与上述 Demo 站点同一入口）
 - 批量查询逐条串行、速度较慢，**请以人工节奏使用、勿滥用**；请遵守工信部服务条款与当地法律法规
 

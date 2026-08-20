@@ -1,9 +1,14 @@
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 import captcha
 import icp
+import ratelimit
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
 
 app = FastAPI()
 _INDEX = Path(__file__).parent / "index.html"
@@ -44,7 +49,9 @@ def _query_one(search: str, service_type: int) -> dict:
 
 
 @app.post("/api/query")
-def query(q: Query):
+def query(q: Query, request: Request):
+    if not ratelimit.allow(_client_ip(request)):
+        return JSONResponse({"error": "请求过于频繁，请稍后再试"}, status_code=429)
     search = q.search.strip()
     if not search:
         return JSONResponse({"error": "请输入查询内容"})
@@ -54,7 +61,9 @@ def query(q: Query):
 
 
 @app.post("/api/batch")
-def batch(q: BatchQuery):
+def batch(q: BatchQuery, request: Request):
+    if not ratelimit.allow(_client_ip(request)):
+        return JSONResponse({"error": "请求过于频繁，请稍后再试"}, status_code=429)
     searches = [s.strip() for s in q.searches if s.strip()]
     if not searches:
         return JSONResponse({"error": "请输入查询内容"})

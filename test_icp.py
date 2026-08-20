@@ -100,3 +100,22 @@ def test_query_web_server_error_becomes_icperror():
     payload = {"code": 500}
     with pytest.raises(icp.ICPError):
         icp.query_web("example.com", transport=_mock_transport(payload))
+
+
+def test_query_web_rejects_unknown_service_type():
+    with pytest.raises(icp.ICPError):
+        icp.query_web("example.com", service_type=99, transport=_mock_transport({}))
+
+
+def test_throttle_enforces_interval(monkeypatch):
+    import time
+    monkeypatch.setattr(icp, "MIN_INTERVAL", 0.2)
+    monkeypatch.setattr(icp, "_last_used", {})
+    t0 = time.monotonic()
+    icp._throttle("p1")   # first call: no wait
+    icp._throttle("p1")   # second call on same key: waits ~0.2s
+    assert time.monotonic() - t0 >= 0.19
+    # a different key is independent (no extra wait beyond its own first call)
+    t1 = time.monotonic()
+    icp._throttle("p2")
+    assert time.monotonic() - t1 < 0.1

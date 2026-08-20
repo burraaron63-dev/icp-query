@@ -3,6 +3,7 @@ import hashlib
 import io
 import os
 import random
+import threading
 import time
 import uuid
 
@@ -83,6 +84,27 @@ BASE = os.environ.get("ICP_BASE", "https://hlwicpfwc.miit.gov.cn/icpproject_quer
 TIMEOUT = float(os.environ.get("ICP_TIMEOUT", "30"))
 RETRIES = int(os.environ.get("ICP_CAPTCHA_RETRIES", "5"))
 
+# Outbound proxy pool: comma-separated URLs, e.g. "http://1.2.3.4:8080,http://u:p@5.6.7.8:3128".
+# One proxy is picked at random per query (a query's captcha sequence must share one IP).
+_PROXIES = [p.strip() for p in os.environ.get("ICP_PROXIES", "").split(",") if p.strip()]
+# Minimum seconds between upstream calls on the same proxy (0 = off). Throttles scraping to dodge WAF bans.
+MIN_INTERVAL = float(os.environ.get("ICP_MIN_INTERVAL", "0"))
+
+_throttle_lock = threading.Lock()
+_last_used: dict[str, float] = {}
+
+
+def _throttle(key: str) -> None:
+    """Block until MIN_INTERVAL has elapsed since the last call on this proxy key."""
+    if MIN_INTERVAL <= 0:
+        return
+    with _throttle_lock:  # reserve the slot, then sleep outside the lock so other proxies aren't blocked
+        start = max(time.monotonic(), _last_used.get(key, 0.0) + MIN_INTERVAL)
+        _last_used[key] = start
+    wait = start - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                   "(KHTML, like Gecko) Chrome/101.0.4951.41 Safari/537.36 Edg/101.0.1210.32",
@@ -100,10 +122,10 @@ class _Retry(Exception):
     pass
 
 
-def _client(transport=None) -> httpx.Client:
+def _client(transport=None, proxy=None) -> httpx.Client:
     headers = dict(_HEADERS)
     headers["Cookie"] = f"__jsluid_s={uuid.uuid4().hex}"
-    return httpx.Client(verify=False, timeout=TIMEOUT, headers=headers, transport=transport)
+    return httpx.Client(verify=False, timeout=TIMEOUT, headers=headers, transport=transport, proxy=proxy)
 
 
 def _client_uid() -> str:
@@ -145,7 +167,9 @@ def solve_captcha(client: httpx.Client, token: str) -> tuple[str, str]:
 def query_web(search: str, service_type: int = 1, page_num: int = 1, page_size: int = 40, transport=None) -> list[dict]:
     if service_type not in SERVICE_TYPES:
         raise ICPError("不支持的查询类型")
-    with _client(transport=transport) as client:
+    proxy = random.choice(_PROXIES) if _PROXIES else None
+    _throttle(proxy or "direct")
+    with _client(transport=transport, proxy=proxy) as client:
         token = get_token(client)
         last = None
         for _ in range(RETRIES):
