@@ -184,8 +184,10 @@ curl -s -H "x-internal-key: $ICP_INTERNAL_KEY" \
 | `src/input.rs` | 请求解析与校验，错误结构对齐 OpenAPI 约定 |
 | `src/config.rs` | 环境变量解析与校验 |
 | `src/lib.rs` | 路由与处理函数 |
+| `src/http/` | FastAPI 生成的 OpenAPI 文档快照，随二进制内嵌 |
 | `index.html` | 纯 HTML/CSS/JS 单页，编译进二进制 |
-| `tests/` | 集成测试（API 契约、输入校验、命令行、真实上游冒烟） |
+| `tests/` | 集成测试（API 契约、输入校验、命令行、真实上游冒烟）与滑块样张 |
+| `Dockerfile` / `docker-compose.yml` | 两阶段构建与编排 |
 
 ## 测试
 

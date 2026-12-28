@@ -1,5 +1,16 @@
 # ICP 查询网页小工具 Implementation Plan
 
+> **历史文档，已被取代。** 本文是 2026-07-25 的初版实施计划，描述的是
+> Python / FastAPI 实现：`browser → index.html → server.py → icp.py`，技术栈为
+> Python 3.10+、FastAPI、uvicorn、httpx、numpy、Pillow、pytest。该实现已于
+> 2026-12-28 用 Rust 重写，Python 代码与依赖均已删除，文中的技术栈、文件布局
+> 以及「仅网站查询、无 APP / 小程序 / 快应用、无批量、无代理池」等约束都不再
+> 成立——这些能力后来都已实现。
+>
+> 当前实现、接口与部署方式请以 [README](../../../README.md) 为准。此处保留仅为
+> 记录当时的设计取舍；其中的查询链路（鉴权 → 滑块 → 查询）与滑块算法思路仍然
+> 适用，Rust 版即据此移植。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A self-contained web tool that queries the official MIIT ICP filing system for a domain/unit name and shows the 网站备案 records in a beianyuantou-style table.
