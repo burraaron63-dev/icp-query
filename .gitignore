@@ -1,8 +1,11 @@
 .tokensave
-__pycache__/
-*.pyc
-.venv/
-venv/
 .omc/
+.omx/
 /target/
 .env
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/

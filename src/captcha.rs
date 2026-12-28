@@ -144,7 +144,8 @@ mod tests {
 
     #[test]
     fn accepts_python_tokens_and_rejects_tampering() {
-        // Produced by captcha.py with CAPTCHA_SECRET=测试密钥.
+        // Produced by the original Python captcha.py with CAPTCHA_SECRET=测试密钥;
+        // kept so existing tokens stay valid across the rewrite.
         let captcha = Captcha::new(Some("测试密钥".into()), 300);
         let token = "4102444800.aed52fc336be2d1edadb9d9c846e49b8761abda7194d3809110303abf7b65f98";
         assert!(captcha.verify(token, "  Ab2D  "));

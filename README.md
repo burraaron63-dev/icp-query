@@ -1,9 +1,8 @@
-| `server.py` | FastAPI：`GET /` 页面、`GET /api/captcha`、`POST /api/query`、`POST /api/batch`、`GET /internal/query` |# ICP Query · ICP 备案查询
+# ICP Query · ICP 备案查询
 
-> 本页记录原 Python 版本。[Rust 版本](RUST.md) 可单文件启动，已自行实现上游鉴权与滑块识别，功能与本页等价，无需 Python 运行时。
+一个自包含的 ICP 备案查询服务：输入域名、单位名称或备案号，直连工信部官方接口返回备案信息。支持网站、APP、小程序、快应用四类查询，以及批量查询。工信部滑块验证码在本地用纯图像算法解决，无需 ML 模型、打码平台或 Python 运行时。
 
-一个自包含的 ICP 备案查询网页小工具：输入域名或单位名称，直接查询工信部官方接口并返回备案信息。
-支持网站、APP、小程序、快应用四类查询，以及批量查询。工信部滑块验证码在本地用纯 NumPy + Pillow 解决，无需 ML 模型。
+单个静态可执行文件，内嵌前端页面与接口文档，可在空目录中启动。
 
 **Demo（UI 参考）：** <https://www.beianyuantou.com/icp-query> — 本项目界面与交互参考该站点。
 
@@ -15,50 +14,44 @@
 
 ## 功能
 
-- 按域名 / 单位名称查询**网站、APP、小程序、快应用**四类备案（`serviceType` = 1 / 6 / 7 / 8）
-- **批量查询**：一次提交多个域名 / 单位名称（换行、逗号或空格分隔），逐条返回结果
+- 按域名 / 单位名称 / 备案号查询**网站、APP、小程序、快应用**四类备案（`serviceType` = 1 / 6 / 7 / 8）；按单位名称查询即可得到该**企业**名下的全部备案
+- **批量查询**：一次提交多个查询项（换行、逗号或空格分隔），按输入顺序逐条返回
 - 直连工信部官方接口 `hlwicpfwc.miit.gov.cn`，返回真实数据
 - 本地破解工信部滑块验证码（纯图像算法，无 ONNX / OpenCV / 打码平台依赖）
 - 前端表单自带**图形验证码**防刷（无状态 HMAC token，服务端校验，无需 session 存储）
-- **入站限流**：按客户端 IP 滑动窗口限制 `/api/query`、`/api/batch` 请求频率，超限返回 429
-- **出站代理池**：对工信部的请求可轮换代理 IP，并按代理限速，降低触发 WAF 封禁概率
+- **服务端内部接口**：`/internal/query` 用共享密钥鉴权，供自有后端做服务器间调用
+- **入站限流**：按客户端 IP 滑动窗口限制查询频率，超限返回 429
+- **出站限速与代理**：可配置固定代理与最小请求间隔，降低触发 WAF 封禁概率
 - 验证码失败自动重试；自动携带 `__jsluid_s` Cookie 规避 WAF
-- 一个页面 + 若干 API，零构建、零前端框架
-
-## 安装
-
-```bash
-pip install -r requirements.txt
-```
-
-依赖：`fastapi`、`uvicorn`、`httpx`、`numpy`、`Pillow`、`pytest`。
+- 零构建、零前端框架、零运行时依赖
 
 ## 运行
 
+使用 Rust 1.92 或更新版本。页面随可执行文件一起构建。
+
 ```bash
-uvicorn server:app --port 8000
+cargo run --locked
+# 或者构建后启动
+cargo build --release --locked
+./target/release/icp-query --host 127.0.0.1 --port 8000
 ```
 
-然后在浏览器打开 <http://127.0.0.1:8000>，输入域名（如 `qq.com`）查询。
+打开 <http://127.0.0.1:8000>，输入域名（如 `qq.com`）查询。
+
+在 macOS 上如默认 Xcode 无法链接而已装独立 Command Line Tools，用
+`DEVELOPER_DIR=/Library/Developer/CommandLineTools cargo build --release --locked` 构建。
 
 ## Docker 部署
 
 ```bash
-# 方式一：docker compose（推荐，环境变量在 docker-compose.yml 里放开注释即可）
-docker compose up -d
-
-# 方式二：手动构建运行
-docker build -t icp-query .
-docker run -d -p 8000:8000 --name icp-query \
-  -e RATE_LIMIT=10 -e ICP_MIN_INTERVAL=1 \
-  icp-query
+docker compose up -d --build
 ```
 
-镜像基于 `python:3.11-slim`，内置 `HEALTHCHECK`（探测 `GET /`）。容器内 uvicorn 以 `--host 0.0.0.0` 监听 8000。所有[环境变量](#环境变量)均可通过 `-e` 或 compose 的 `environment` 注入。
+镜像为两阶段构建，运行阶段只有一个静态二进制（`alpine`，非 root，内置 `HEALTHCHECK`）。容器内监听 `0.0.0.0:8000`。所有[环境变量](#环境变量)均可通过 `-e` 或 compose 的 `environment` 注入。
 
 ## API
 
-所有查询接口都需要图形验证码。先取验证码，再带 `captcha_token` + `captcha_answer` 提交查询。
+浏览器侧的查询接口都需要图形验证码。先取验证码，再带 `captcha_token` + `captcha_answer` 提交查询。
 
 #### `GET /api/captcha` 取图形验证码
 
@@ -70,7 +63,7 @@ docker run -d -p 8000:8000 --name icp-query \
 
 | 字段 | 必填 | 默认 | 说明 |
 |------|------|------|------|
-| `search` | 是 | — | 域名或单位名称 |
+| `search` | 是 | — | 域名、单位名称或备案号 |
 | `service_type` | 否 | `1` | 查询类型：`1` 网站 / `6` APP / `7` 小程序 / `8` 快应用 |
 | `captcha_token` | 是 | — | `GET /api/captcha` 返回的 token |
 | `captcha_answer` | 是 | — | 用户填写的验证码（大小写不敏感） |
@@ -110,18 +103,24 @@ curl -s -X POST http://127.0.0.1:8000/api/batch \
   -d '{"searches": ["baidu.com", "qq.com"], "service_type": 1, "captcha_token": "...", "captcha_answer": "AB3D"}'
 ```
 
-返回 `{"results": [{"search": "baidu.com", "rows": [...]}, {"search": "qq.com", "error": "..."}]}`，逐条给出结果或错误。
+返回 `{"results": [{"search": "baidu.com", "rows": [...]}, {"search": "qq.com", "error": "..."}]}`，按输入顺序逐条给出结果或错误，保留重复项并跳过空白项。
 
 #### `GET /internal/query` 服务端内部查询
 
-给自有后端做服务器间调用，用 `x-internal-key` 头共享密钥鉴权，**不需要图形验证码、也不受按 IP 限流约束**——调用方是自己的后端，不是匿名浏览器，限流与验证码由调用方在其公开页面上自行实施。密钥未配置或不匹配时返回 HTTP 401。
+给自有后端做服务器间调用，用 `x-internal-key` 头共享密钥鉴权，**不需要图形验证码、也不受按 IP 限流约束**——调用方是自己的后端，不是匿名浏览器，限流与验证码由调用方在其公开页面上自行实施。密钥未配置或不匹配时返回 HTTP 401，比较为定长比较。
 
 ```bash
 curl -s -H "x-internal-key: $ICP_INTERNAL_KEY" \
   "http://127.0.0.1:8000/internal/query?search=baidu.com&service_type=1"
 ```
 
-查询参数：`search`（必填）、`service_type`（可选，默认 `1`）。成功返回 `{"rows": [...]}`，与 `/api/query` 字段一致。
+查询参数：`search`（必填）、`service_type`（可选，默认 `1`）。成功返回 `{"rows": [...]}`，字段与 `/api/query` 一致。
+
+#### 接口文档
+
+`GET /openapi.json`、`/docs`、`/redoc` 提供 OpenAPI 说明与交互式文档。
+
+字段校验错误使用 HTTP 422 和 `detail`；超出按 IP 限流返回 HTTP 429；业务错误（查询失败、验证码错误等）仍用 HTTP 200 加 `error`。
 
 ### 返回字段
 
@@ -141,51 +140,124 @@ curl -s -H "x-internal-key: $ICP_INTERNAL_KEY" \
 |------|--------|------|
 | `ICP_BASE` | `https://hlwicpfwc.miit.gov.cn/icpproject_query/api` | 工信部备案查询 API 基础 URL |
 | `ICP_TIMEOUT` | `30` | 单次请求超时时间（秒） |
-| `ICP_CAPTCHA_RETRIES` | `5` | 滑块验证失败重试次数 |
+| `ICP_CAPTCHA_RETRIES` | `5` | 单个查询项的滑块重试上限 |
 | `ICP_INTERNAL_KEY` | 空 | `/internal/query` 的共享密钥；留空则该接口一律返回 401 |
 | `CAPTCHA_SECRET` | 每次启动随机 | 图形验证码 HMAC 密钥；设固定值可让 token 跨重启有效 |
 | `CAPTCHA_TTL` | `300` | 图形验证码有效期（秒） |
 | `RATE_LIMIT` | `10` | 每个 IP 在 `RATE_WINDOW` 内的最大查询次数；`≤0` 关闭限流 |
 | `RATE_WINDOW` | `60` | 入站限流滑动窗口（秒） |
-| `ICP_PROXIES` | 空 | 出站代理池，逗号分隔，如 `http://1.2.3.4:8080,http://u:p@5.6.7.8:3128`；每次查询随机选一个 |
-| `ICP_MIN_INTERVAL` | `0` | 同一代理两次工信部请求的最小间隔（秒），`0` 关闭；配合代理池限速防封 |
+| `ICP_PROXIES` | 空 | 出站代理，逗号分隔，仅使用首个非空项 |
+| `ICP_MIN_INTERVAL` | `0` | 相邻上游查询的最小启动间隔（秒），`0` 关闭；配合限速防封 |
+
+### 使用其他数据源
+
+默认直连工信部并在本地完成鉴权与滑块识别。仅当改用其他已授权接口时才需要下列选项，此时由该数据源自行鉴权。
+
+| `ICP_API_FORMAT` | 向数据源提交的 POST 路径 | JSON 字段 |
+|---|---|---|
+| `condition`（默认） | `/icpAbbreviateInfo/queryByCondition` | `unitName`、`serviceType`、`pageNum`、`pageSize` |
+| `typed` | `/query/{type}` | `search`、`pageNum`、`pageSize` |
+
+`typed` 参考 [HG-ha/ICP_Query 的 Rust 查询接口](https://github.com/HG-ha/ICP_Query/blob/main/src/rust/src/routes/query.rs)，`service_type` 的 `1/6/7/8` 分别映射到 `web/app/mapp/kapp`。`ICP_API_TOKEN` 为可选的数据源 Bearer 令牌；远程发送令牌须使用 HTTPS，本机 HTTP 只允许 `127.0.0.1`、`[::1]` 或 `localhost`。启用令牌或 `typed` 格式时必须另行指定 `ICP_BASE`。
 
 ## 工作原理
 
-`icp.py` 复刻工信部官方查询链路：
+默认直连时 [src/icp.rs](src/icp.rs) 复刻工信部官方查询链路：
 
-1. **鉴权** — `authKey = md5("testtest" + 时间戳)`，POST `/auth` 换取 token
-2. **取验证码** — `/image/getCheckImagePoint` 返回背景大图 + 滑块小图
-3. **解滑块** — `match_slider_offset()` 用颜色量化 + 游程扫描定位缺口 x 偏移（纯 NumPy）
-4. **校验** — `/image/checkImage` 提交偏移量，换取 `sign`
-5. **查询** — 带 `token/uuid/sign` 请求 `/icpAbbreviateInfo/queryByCondition`，映射结果
+1. **鉴权** — `authKey = md5("testtest" + 毫秒时间戳)`，POST `/auth` 换取 `params.bussiness` 令牌
+2. **取验证码** — `/image/getCheckImagePoint` 返回背景大图与滑块小图（均为 PNG base64）
+3. **解滑块** — [src/slider.rs](src/slider.rs) 量化颜色后用游程扫描定位缺口 x 偏移，纯 `png` 解码
+4. **校验与查询** — `/image/checkImage` 用偏移量换取 `sign`，再带 `token/uuid/sign` 请求 `/icpAbbreviateInfo/queryByCondition`
 
-第 2–4 步在重试循环中执行，验证码识别失败自动重取重试。
+第 2–4 步在重试循环中执行，识别失败自动重取验证码。每个查询项使用一次性的 `__jsluid_s` Cookie，并携带与原页面一致的 `User-Agent`、`Origin` 和 `Referer`。
+
+> `Referer` 必须保留结尾斜杠（`https://beian.miit.gov.cn/`），否则上游 WAF 只对最后的查询请求返回 HTTP 403，而鉴权、取验证码、校验滑块三步全部正常——排查时极易误判为签名问题。
 
 ## 项目结构
 
 | 文件 | 职责 |
 |------|------|
-| `icp.py` | 工信部接口客户端：鉴权、滑块识别、查询、字段映射 |
-| `captcha.py` | 前端图形验证码：无状态 HMAC 签发 / 校验，Pillow 生成图片 |
-| `ratelimit.py` | 入站限流：按 IP 的滑动窗口频率限制 |
-| `server.py` | FastAPI：`GET /` 页面、`GET /api/captcha`、`POST /api/query`、`POST /api/batch` |
-| `index.html` | 纯 HTML/CSS/JS 单页，无框架无构建 |
-| `test_icp.py` / `test_server.py` | 单元测试（滑块算法、字段映射、完整流程、API 错误处理） |
+| `src/icp.rs` | 工信部接口客户端：鉴权、滑块流程编排、查询、字段映射 |
+| `src/slider.rs` | 滑块缺口识别：PNG 解码、颜色量化、游程扫描 |
+| `src/captcha.rs` | 前端图形验证码：无状态 HMAC 签发 / 校验，内置位图字形 |
+| `src/ratelimit.rs` | 入站限流：按 IP 的滑动窗口频率限制 |
+| `src/input.rs` | 请求解析与校验，错误结构对齐 OpenAPI 约定 |
+| `src/config.rs` | 环境变量解析与校验 |
+| `src/lib.rs` | 路由与处理函数 |
+| `index.html` | 纯 HTML/CSS/JS 单页，编译进二进制 |
+| `tests/` | 集成测试（API 契约、输入校验、命令行、真实上游冒烟） |
 
 ## 测试
 
 ```bash
-pytest
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
 ```
 
-滑块算法与查询流程用合成图片和 `httpx.MockTransport` 离线测试，无需联网。
+默认测试不连接线上备案服务：滑块算法用合成图片与一张真实验证码样张，查询流程用本地 mock 数据源。
+
+`tests/api.rs` 中的 `live_single_then_batch` 使用真实上游，默认跳过。单条查询必须返回与域名匹配且备案号非空的记录，之后才执行两个域名的批量查询并核对输入顺序与每一条备案号：
+
+```bash
+cargo test --locked --test api -- --ignored --nocapture
+```
+
+## 交叉编译与部署
+
+目标机没有 Docker 和 Rust 工具链时，在本地交叉编译静态二进制再上传即可。`ring` 带 C 代码，用 [zig](https://ziglang.org) 当交叉编译器最省事（`brew install zig`），无需装 musl-cross。
+
+```bash
+rustup target add x86_64-unknown-linux-musl
+mkdir -p /tmp/zigwrap
+cat > /tmp/zigwrap/zig-cc <<'EOF'
+#!/bin/bash
+# cc-rs 会追加自己的 --target 三元组，zig 解析不了，这里丢掉它。
+args=()
+for a in "$@"; do [[ $a == --target=* ]] && continue; args+=("$a"); done
+exec zig cc -target x86_64-linux-musl "${args[@]}"
+EOF
+printf '#!/bin/sh\nexec zig ar "$@"\n' > /tmp/zigwrap/zig-ar
+chmod +x /tmp/zigwrap/zig-cc /tmp/zigwrap/zig-ar
+
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=/tmp/zigwrap/zig-cc
+export CC_x86_64_unknown_linux_musl=/tmp/zigwrap/zig-cc
+export AR_x86_64_unknown_linux_musl=/tmp/zigwrap/zig-ar
+# Rust 自带的 musl CRT 会和 zig 的 crt1.o 撞 _start，交给 zig 提供。
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C link-self-contained=no"
+
+cargo build --release --locked --target x86_64-unknown-linux-musl
+```
+
+产物约 4.7 MB，`statically linked`，不依赖目标机 glibc 版本，Debian 12 与 Ubuntu 24.04 同一个文件通用。
+
+systemd 部署示例：
+
+```ini
+[Unit]
+Description=ICP Query Service
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/icp-query
+EnvironmentFile=/opt/icp-query/.env
+ExecStart=/opt/icp-query/icp-query --host 0.0.0.0 --port 8000
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+```
+
+切换前先用备用端口（如 `--port 8001`）加载同一份 `.env` 做冒烟测试，确认同一查询返回正确再改 unit。**监听地址必须与原服务一致**：对外暴露的实例用 `0.0.0.0`，只供本机或网桥访问的实例用 `127.0.0.1`，否则会绕过上游的防火墙或反向代理限制。
 
 ## 范围与合规
 
-- 支持网站 / APP / 小程序 / 快应用四类查询及批量查询；内置出站代理池与入站限流，不含分布式抓取
+- 支持网站 / APP / 小程序 / 快应用四类查询及批量查询；内置出站限速与入站限流，不含分布式抓取
 - 仅访问**公开**的工信部备案查询接口（与上述 Demo 站点同一入口）
 - 批量查询逐条串行、速度较慢，**请以人工节奏使用、勿滥用**；请遵守工信部服务条款与当地法律法规
+- 上游会按来源 IP 限速：短时间内大量查询会出现 TCP 连接被丢弃，表现为请求超时。必要时用 `ICP_MIN_INTERVAL` 拉开间隔
 
 ## 致谢
 

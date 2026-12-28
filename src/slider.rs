@@ -196,7 +196,8 @@ mod tests {
 
     #[test]
     fn matches_the_python_offset_on_a_live_captcha() {
-        // Captured from the upstream captcha endpoint; icp.py answers 132.
+        // Captured from the upstream captcha endpoint. The original NumPy solver
+        // answered 132 for this pair; the port must agree.
         let big = STANDARD.encode(include_bytes!("../tests/fixtures/slider_big.png"));
         let small = STANDARD.encode(include_bytes!("../tests/fixtures/slider_small.png"));
         assert_eq!(match_slider_offset(&small, &big), Some(132));

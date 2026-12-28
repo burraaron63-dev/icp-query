@@ -18,7 +18,7 @@ use tokio::net::TcpListener;
 
 const SECRET: &str = "local test secret";
 
-// Original captcha.py format with a known answer. The public API never exposes the answer.
+// Original Python captcha token format with a known answer. The public API never exposes the answer.
 fn signed(mut body: Value) -> Value {
     let expiry = SystemTime::now()
         .duration_since(UNIX_EPOCH)
