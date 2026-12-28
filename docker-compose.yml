@@ -6,7 +6,7 @@ services:
     ports:
       - "8000:8000"
     restart: unless-stopped
-    environment:
+    # environment:
       # 入站限流（按客户端 IP）
       # - RATE_LIMIT=10
       # - RATE_WINDOW=60

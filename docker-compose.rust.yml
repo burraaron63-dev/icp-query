@@ -1,0 +1,21 @@
+services:
+  icp-query-rust:
+    build:
+      context: .
+      dockerfile: Dockerfile.rust
+    image: icp-query:rust
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    environment:
+      - ICP_BASE
+      - ICP_API_FORMAT
+      - ICP_API_TOKEN
+      - ICP_TIMEOUT
+      - ICP_CAPTCHA_RETRIES
+      - CAPTCHA_SECRET
+      - CAPTCHA_TTL
+      - RATE_LIMIT
+      - RATE_WINDOW
+      - ICP_PROXIES
+      - ICP_MIN_INTERVAL

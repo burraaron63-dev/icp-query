@@ -1,4 +1,6 @@
-# ICP Query · ICP 备案查询
+| `server.py` | FastAPI：`GET /` 页面、`GET /api/captcha`、`POST /api/query`、`POST /api/batch`、`GET /internal/query` |# ICP Query · ICP 备案查询
+
+> 本页记录原 Python 版本。[Rust 版本](RUST.md) 可单文件启动，已自行实现上游鉴权与滑块识别，功能与本页等价，无需 Python 运行时。
 
 一个自包含的 ICP 备案查询网页小工具：输入域名或单位名称，直接查询工信部官方接口并返回备案信息。
 支持网站、APP、小程序、快应用四类查询，以及批量查询。工信部滑块验证码在本地用纯 NumPy + Pillow 解决，无需 ML 模型。
@@ -87,6 +89,7 @@ curl -s -X POST http://127.0.0.1:8000/api/query \
   "rows": [
     {
       "unitName": "北京百度网讯科技有限公司",
+      "mainLicence": "京ICP证030173号",
       "serviceLicence": "京ICP证030173号-1",
       "domain": "baidu.com",
       "serviceName": "",
@@ -109,12 +112,24 @@ curl -s -X POST http://127.0.0.1:8000/api/batch \
 
 返回 `{"results": [{"search": "baidu.com", "rows": [...]}, {"search": "qq.com", "error": "..."}]}`，逐条给出结果或错误。
 
+#### `GET /internal/query` 服务端内部查询
+
+给自有后端做服务器间调用，用 `x-internal-key` 头共享密钥鉴权，**不需要图形验证码、也不受按 IP 限流约束**——调用方是自己的后端，不是匿名浏览器，限流与验证码由调用方在其公开页面上自行实施。密钥未配置或不匹配时返回 HTTP 401。
+
+```bash
+curl -s -H "x-internal-key: $ICP_INTERNAL_KEY" \
+  "http://127.0.0.1:8000/internal/query?search=baidu.com&service_type=1"
+```
+
+查询参数：`search`（必填）、`service_type`（可选，默认 `1`）。成功返回 `{"rows": [...]}`，与 `/api/query` 字段一致。
+
 ### 返回字段
 
 | 字段 | 含义 |
 |------|------|
 | `unitName` | 单位名称 |
-| `serviceLicence` | 备案许可号 |
+| `mainLicence` | 主体备案号 |
+| `serviceLicence` | 网站/服务备案号 |
 | `domain` | 域名（网站类） |
 | `serviceName` | 服务名称（APP / 小程序 / 快应用类） |
 | `natureName` | 单位性质（企业 / 个人 等） |
@@ -127,6 +142,7 @@ curl -s -X POST http://127.0.0.1:8000/api/batch \
 | `ICP_BASE` | `https://hlwicpfwc.miit.gov.cn/icpproject_query/api` | 工信部备案查询 API 基础 URL |
 | `ICP_TIMEOUT` | `30` | 单次请求超时时间（秒） |
 | `ICP_CAPTCHA_RETRIES` | `5` | 滑块验证失败重试次数 |
+| `ICP_INTERNAL_KEY` | 空 | `/internal/query` 的共享密钥；留空则该接口一律返回 401 |
 | `CAPTCHA_SECRET` | 每次启动随机 | 图形验证码 HMAC 密钥；设固定值可让 token 跨重启有效 |
 | `CAPTCHA_TTL` | `300` | 图形验证码有效期（秒） |
 | `RATE_LIMIT` | `10` | 每个 IP 在 `RATE_WINDOW` 内的最大查询次数；`≤0` 关闭限流 |

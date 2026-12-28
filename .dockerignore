@@ -14,3 +14,7 @@ test_*.py
 Dockerfile
 docker-compose.yml
 README.md
+
+target/
+.omx/
+.env

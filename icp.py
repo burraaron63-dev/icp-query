@@ -13,7 +13,9 @@ from PIL import Image
 
 
 # APP/小程序/快应用 use serviceName instead of domain; keep both so any type renders.
-_ROW_KEYS = ("unitName", "serviceLicence", "domain", "serviceName", "natureName", "updateRecordTime")
+# mainLicence (主体备案号) added alongside serviceLicence (网站备案号) — both are
+# present on the raw MIIT response, downstream consumers expect both separately.
+_ROW_KEYS = ("unitName", "mainLicence", "serviceLicence", "domain", "serviceName", "natureName", "updateRecordTime")
 
 # serviceType values accepted by the MIIT query API.
 SERVICE_TYPES = {1: "网站", 6: "APP", 7: "小程序", 8: "快应用"}
